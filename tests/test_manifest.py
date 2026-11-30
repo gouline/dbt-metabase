@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from operator import attrgetter
 
@@ -43,6 +44,35 @@ def test_cross_schema_foreign_key_constraint_with_alias():
     assert supplier_id_col.semantic_type == "type/FK"
     assert supplier_id_col.fk_target_table == "staging.suppliers"
     assert supplier_id_col.fk_target_field == "supplier_id"
+
+
+def test_relationships_depends_on_order(tmp_path):
+    # dbt v2 lists the tested model first in depends_on.nodes; dbt-core lists it last.
+    manifest = json.loads((FIXTURES_PATH / "manifest-v12.json").read_text())
+    for node in manifest["nodes"].values():
+        if node.get("test_metadata", {}).get("name") == "relationships":
+            node["depends_on"]["nodes"].reverse()
+    reversed_path = tmp_path / "manifest.json"
+    reversed_path.write_text(json.dumps(manifest))
+
+    def relationships(path):
+        return {
+            (model.name, column.name): (
+                column.semantic_type,
+                column.fk_target_table,
+                column.fk_target_field,
+            )
+            for model in Manifest(path).read_models()
+            for column in model.columns
+        }
+
+    expected = relationships(FIXTURES_PATH / "manifest-v12.json")
+    assert expected[("orders", "customer_id")] == (
+        "type/FK",
+        "public.customers",
+        "customer_id",
+    )
+    assert relationships(reversed_path) == expected
 
 
 def test_v12():
