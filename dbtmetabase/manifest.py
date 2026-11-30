@@ -240,13 +240,16 @@ class Manifest:
 
                 # Skip the incoming relationship tests, in which the fk_target_table is the model currently being read.
                 # Otherwise, the primary key of the current model would be (incorrectly) determined to be FK.
-                if len(depends_on_nodes) == 2 and depends_on_nodes[1] != unique_id:
-                    _logger.debug(
-                        "Circular dependency '%s' for relationship '%s', skipping",
-                        depends_on_nodes[1],
-                        child_name,
-                    )
-                    continue
+                # The tested model is attached_node; dbt v2 lists it first in depends_on, dbt-core last.
+                if len(depends_on_nodes) == 2:
+                    tested_node = child.get("attached_node") or depends_on_nodes[1]
+                    if tested_node != unique_id:
+                        _logger.debug(
+                            "Circular dependency '%s' for relationship '%s', skipping",
+                            tested_node,
+                            child_name,
+                        )
+                        continue
 
                 # Remove the current model from the list, ensuring it works for self-referencing models.
                 if len(depends_on_nodes) == 2 and unique_id in depends_on_nodes:
