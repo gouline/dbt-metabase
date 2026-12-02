@@ -133,6 +133,7 @@ def _add_setup(func: Callable) -> Callable:
         "--skip-verify",
         envvar="SKIP_VERIFY",
         show_envvar=True,
+        is_flag=True,
         help="Skip TLS certificate verification (not recommended).",
     )
     @click.option(
