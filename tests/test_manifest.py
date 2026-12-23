@@ -75,6 +75,52 @@ def test_relationships_depends_on_order(tmp_path):
     assert relationships(reversed_path) == expected
 
 
+def test_relationships_versioned_models():
+    # Unique IDs of versioned models end in the version, not the model name.
+    manifest = MockManifest(FIXTURES_PATH / "manifest-versioned.json")
+    manifest.read_models()
+
+    # Versioned target
+    customer_id_col = manifest.find_column("orders", "customer_id")
+    assert customer_id_col is not None
+    assert customer_id_col.semantic_type == "type/FK"
+    assert customer_id_col.fk_target_table == "public.customers_v2"
+    assert customer_id_col.fk_target_field == "customer_id"
+
+    # Versioned tested model
+    region_id_col = manifest.find_column("customers", "region_id")
+    assert region_id_col is not None
+    assert region_id_col.semantic_type == "type/FK"
+    assert region_id_col.fk_target_table == "public.regions"
+    assert region_id_col.fk_target_field == "region_id"
+
+
+def test_relationships_versioned_self_reference():
+    manifest = MockManifest(FIXTURES_PATH / "manifest-versioned.json")
+    manifest.read_models()
+
+    # Pinned to a disabled version of the same model
+    manager_id_col = manifest.find_column("staff", "manager_id")
+    assert manager_id_col is not None
+    assert manager_id_col.semantic_type is None
+    assert manager_id_col.fk_target_table is None
+    assert manager_id_col.fk_target_field is None
+
+    # Not pinned while the latest version of the same model is disabled
+    manager_id_col = manifest.find_column("contractors", "manager_id")
+    assert manager_id_col is not None
+    assert manager_id_col.semantic_type is None
+    assert manager_id_col.fk_target_table is None
+    assert manager_id_col.fk_target_field is None
+
+    # Pinned to the tested version itself
+    mentor_id_col = manifest.find_column("staff", "mentor_id")
+    assert mentor_id_col is not None
+    assert mentor_id_col.semantic_type == "type/FK"
+    assert mentor_id_col.fk_target_table == "public.staff_v2"
+    assert mentor_id_col.fk_target_field == "employee_id"
+
+
 def test_v12():
     models = Manifest(FIXTURES_PATH / "manifest-v12.json").read_models()
     _assert_models_equal(

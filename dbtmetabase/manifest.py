@@ -211,15 +211,30 @@ class Manifest:
 
                 # Relationships on disabled models mention them in refs but not depends_on,
                 # which confuses the filtering logic that follows.
-                depends_on_names = {n.split(".")[-1] for n in depends_on_nodes}
+                # Refs use the node name, but unique IDs of versioned models end in the version.
+                # Versions can be integers in nodes but strings in refs.
+                depends_on_names = set()
+                for node_id in depends_on_nodes:
+                    node = manifest[group].get(node_id, {})
+                    node_name = node.get("name", node_id.split(".")[-1])
+                    node_version = node.get("version")
+                    if node_version is not None:
+                        depends_on_names.add((node_name, str(node_version)))
+                    # Refs without a version resolve to the latest one.
+                    if node_version == node.get("latest_version"):
+                        depends_on_names.add((node_name, None))
+
                 mismatched_refs = []
                 for ref in child["refs"]:
                     ref_name = ""
+                    ref_version = None
                     if isinstance(ref, dict):  # current manifest
                         ref_name = ref["name"]
+                        if ref.get("version") is not None:
+                            ref_version = str(ref["version"])
                     elif isinstance(ref, list):  # old manifest
                         ref_name = ref[0]
-                    if ref_name not in depends_on_names:
+                    if (ref_name, ref_version) not in depends_on_names:
                         mismatched_refs.append(ref_name)
 
                 if mismatched_refs:

@@ -1,0 +1,386 @@
+{
+    "metadata": {
+        "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+        "dbt_version": "1.11.14"
+    },
+    "nodes": {
+        "model.sandbox.regions": {
+            "resource_type": "model",
+            "unique_id": "model.sandbox.regions",
+            "name": "regions",
+            "alias": "regions",
+            "database": "dbtmetabase",
+            "schema": "public",
+            "description": "",
+            "version": null,
+            "latest_version": null,
+            "tags": [],
+            "meta": {},
+            "config": {
+                "materialized": "view"
+            },
+            "columns": {
+                "region_id": {
+                    "name": "region_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                }
+            }
+        },
+        "model.sandbox.orders": {
+            "resource_type": "model",
+            "unique_id": "model.sandbox.orders",
+            "name": "orders",
+            "alias": "orders",
+            "database": "dbtmetabase",
+            "schema": "public",
+            "description": "",
+            "version": null,
+            "latest_version": null,
+            "tags": [],
+            "meta": {},
+            "config": {
+                "materialized": "view"
+            },
+            "columns": {
+                "order_id": {
+                    "name": "order_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                },
+                "customer_id": {
+                    "name": "customer_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                }
+            }
+        },
+        "model.sandbox.customers.v2": {
+            "resource_type": "model",
+            "unique_id": "model.sandbox.customers.v2",
+            "name": "customers",
+            "alias": "customers_v2",
+            "database": "dbtmetabase",
+            "schema": "public",
+            "description": "",
+            "version": 2,
+            "latest_version": 2,
+            "tags": [],
+            "meta": {},
+            "config": {
+                "materialized": "view"
+            },
+            "columns": {
+                "customer_id": {
+                    "name": "customer_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                },
+                "region_id": {
+                    "name": "region_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                }
+            }
+        },
+        "test.sandbox.relationships_customers_v2_region_id__region_id__ref_regions_.3f2f1028cf": {
+            "resource_type": "test",
+            "unique_id": "test.sandbox.relationships_customers_v2_region_id__region_id__ref_regions_.3f2f1028cf",
+            "name": "relationships_customers_v2_region_id__region_id__ref_regions_",
+            "alias": "relationships_customers_v2_region_id__region_id__ref_regions_",
+            "database": "dbtmetabase",
+            "schema": "public_dbt_test__audit",
+            "column_name": "region_id",
+            "attached_node": "model.sandbox.customers.v2",
+            "refs": [
+                {
+                    "name": "regions",
+                    "package": null,
+                    "version": null
+                },
+                {
+                    "name": "customers",
+                    "package": null,
+                    "version": "2"
+                }
+            ],
+            "test_metadata": {
+                "name": "relationships",
+                "kwargs": {
+                    "column_name": "region_id",
+                    "to": "ref('regions')",
+                    "field": "region_id",
+                    "model": "{{ get_where_subquery(ref('customers', version='2')) }}"
+                },
+                "namespace": null
+            },
+            "depends_on": {
+                "macros": [
+                    "macro.dbt.test_relationships",
+                    "macro.dbt.get_where_subquery"
+                ],
+                "nodes": [
+                    "model.sandbox.regions",
+                    "model.sandbox.customers.v2"
+                ]
+            }
+        },
+        "test.sandbox.relationships_orders_customer_id__customer_id__ref_customers_.c6ec7f58f2": {
+            "resource_type": "test",
+            "unique_id": "test.sandbox.relationships_orders_customer_id__customer_id__ref_customers_.c6ec7f58f2",
+            "name": "relationships_orders_customer_id__customer_id__ref_customers_",
+            "alias": "relationships_orders_customer_id__customer_id__ref_customers_",
+            "database": "dbtmetabase",
+            "schema": "public_dbt_test__audit",
+            "column_name": "customer_id",
+            "attached_node": "model.sandbox.orders",
+            "refs": [
+                {
+                    "name": "customers",
+                    "package": null,
+                    "version": null
+                },
+                {
+                    "name": "orders",
+                    "package": null,
+                    "version": null
+                }
+            ],
+            "test_metadata": {
+                "name": "relationships",
+                "kwargs": {
+                    "column_name": "customer_id",
+                    "to": "ref('customers')",
+                    "field": "customer_id",
+                    "model": "{{ get_where_subquery(ref('orders')) }}"
+                },
+                "namespace": null
+            },
+            "depends_on": {
+                "macros": [
+                    "macro.dbt.test_relationships",
+                    "macro.dbt.get_where_subquery"
+                ],
+                "nodes": [
+                    "model.sandbox.customers.v2",
+                    "model.sandbox.orders"
+                ]
+            }
+        },
+        "model.sandbox.staff.v2": {
+            "resource_type": "model",
+            "unique_id": "model.sandbox.staff.v2",
+            "name": "staff",
+            "alias": "staff_v2",
+            "database": "dbtmetabase",
+            "schema": "public",
+            "description": "",
+            "version": 2,
+            "latest_version": 2,
+            "tags": [],
+            "meta": {},
+            "config": {
+                "materialized": "view"
+            },
+            "columns": {
+                "employee_id": {
+                    "name": "employee_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                },
+                "manager_id": {
+                    "name": "manager_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                },
+                "mentor_id": {
+                    "name": "mentor_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                }
+            }
+        },
+        "test.sandbox.relationships_staff_v2_manager_id__employee_id__ref_staff_v_1_.22e2d5b10d": {
+            "resource_type": "test",
+            "unique_id": "test.sandbox.relationships_staff_v2_manager_id__employee_id__ref_staff_v_1_.22e2d5b10d",
+            "name": "relationships_staff_v2_manager_id__employee_id__ref_staff_v_1_",
+            "alias": "relationships_staff_v2_manager_id__employee_id__ref_staff_v_1_",
+            "database": "dbtmetabase",
+            "schema": "public_dbt_test__audit",
+            "column_name": "manager_id",
+            "attached_node": "model.sandbox.staff.v2",
+            "refs": [
+                {
+                    "name": "staff",
+                    "package": null,
+                    "version": 1
+                },
+                {
+                    "name": "staff",
+                    "package": null,
+                    "version": "2"
+                }
+            ],
+            "test_metadata": {
+                "name": "relationships",
+                "kwargs": {
+                    "column_name": "manager_id",
+                    "to": "ref('staff', v=1)",
+                    "field": "employee_id",
+                    "model": "{{ get_where_subquery(ref('staff', version='2')) }}"
+                },
+                "namespace": null
+            },
+            "depends_on": {
+                "macros": [
+                    "macro.dbt.test_relationships",
+                    "macro.dbt.get_where_subquery"
+                ],
+                "nodes": [
+                    "model.sandbox.staff.v2"
+                ]
+            }
+        },
+        "test.sandbox.relationships_staff_v2_mentor_id__employee_id__ref_staff_v_2_.2ecdf9661b": {
+            "resource_type": "test",
+            "unique_id": "test.sandbox.relationships_staff_v2_mentor_id__employee_id__ref_staff_v_2_.2ecdf9661b",
+            "name": "relationships_staff_v2_mentor_id__employee_id__ref_staff_v_2_",
+            "alias": "relationships_staff_v2_mentor_id__employee_id__ref_staff_v_2_",
+            "database": "dbtmetabase",
+            "schema": "public_dbt_test__audit",
+            "column_name": "mentor_id",
+            "attached_node": "model.sandbox.staff.v2",
+            "refs": [
+                {
+                    "name": "staff",
+                    "package": null,
+                    "version": 2
+                },
+                {
+                    "name": "staff",
+                    "package": null,
+                    "version": "2"
+                }
+            ],
+            "test_metadata": {
+                "name": "relationships",
+                "kwargs": {
+                    "column_name": "mentor_id",
+                    "to": "ref('staff', v=2)",
+                    "field": "employee_id",
+                    "model": "{{ get_where_subquery(ref('staff', version='2')) }}"
+                },
+                "namespace": null
+            },
+            "depends_on": {
+                "macros": [
+                    "macro.dbt.test_relationships",
+                    "macro.dbt.get_where_subquery"
+                ],
+                "nodes": [
+                    "model.sandbox.staff.v2"
+                ]
+            }
+        },
+        "model.sandbox.contractors.v1": {
+            "resource_type": "model",
+            "unique_id": "model.sandbox.contractors.v1",
+            "name": "contractors",
+            "alias": "contractors_v1",
+            "database": "dbtmetabase",
+            "schema": "public",
+            "description": "",
+            "version": 1,
+            "latest_version": 2,
+            "tags": [],
+            "meta": {},
+            "config": {
+                "materialized": "view"
+            },
+            "columns": {
+                "contractor_id": {
+                    "name": "contractor_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                },
+                "manager_id": {
+                    "name": "manager_id",
+                    "description": "",
+                    "meta": {},
+                    "constraints": []
+                }
+            }
+        },
+        "test.sandbox.relationships_contractors_v1_manager_id__contractor_id__ref_contractors_.910d4bfc18": {
+            "resource_type": "test",
+            "unique_id": "test.sandbox.relationships_contractors_v1_manager_id__contractor_id__ref_contractors_.910d4bfc18",
+            "name": "relationships_contractors_v1_manager_id__contractor_id__ref_contractors_",
+            "alias": "relationships_contractors_v1_manager_id__contractor_id__ref_contractors_",
+            "database": "dbtmetabase",
+            "schema": "public_dbt_test__audit",
+            "column_name": "manager_id",
+            "attached_node": "model.sandbox.contractors.v1",
+            "refs": [
+                {
+                    "name": "contractors",
+                    "package": null,
+                    "version": null
+                },
+                {
+                    "name": "contractors",
+                    "package": null,
+                    "version": "1"
+                }
+            ],
+            "test_metadata": {
+                "name": "relationships",
+                "kwargs": {
+                    "column_name": "manager_id",
+                    "to": "ref('contractors')",
+                    "field": "contractor_id",
+                    "model": "{{ get_where_subquery(ref('contractors', version='1')) }}"
+                },
+                "namespace": null
+            },
+            "depends_on": {
+                "macros": [
+                    "macro.dbt.test_relationships",
+                    "macro.dbt.get_where_subquery"
+                ],
+                "nodes": [
+                    "model.sandbox.contractors.v1"
+                ]
+            }
+        }
+    },
+    "sources": {},
+    "child_map": {
+        "model.sandbox.regions": [
+            "test.sandbox.relationships_customers_v2_region_id__region_id__ref_regions_.3f2f1028cf"
+        ],
+        "model.sandbox.orders": [
+            "test.sandbox.relationships_orders_customer_id__customer_id__ref_customers_.c6ec7f58f2"
+        ],
+        "model.sandbox.customers.v2": [
+            "test.sandbox.relationships_customers_v2_region_id__region_id__ref_regions_.3f2f1028cf",
+            "test.sandbox.relationships_orders_customer_id__customer_id__ref_customers_.c6ec7f58f2"
+        ],
+        "model.sandbox.staff.v2": [
+            "test.sandbox.relationships_staff_v1_mentor_id__employee_id__ref_staff_v_2_.3628e0db63",
+            "test.sandbox.relationships_staff_v2_manager_id__employee_id__ref_staff_v_1_.22e2d5b10d",
+            "test.sandbox.relationships_staff_v2_mentor_id__employee_id__ref_staff_v_2_.2ecdf9661b"
+        ],
+        "model.sandbox.contractors.v1": [
+            "test.sandbox.relationships_contractors_v1_manager_id__contractor_id__ref_contractors_.910d4bfc18"
+        ]
+    }
+}
