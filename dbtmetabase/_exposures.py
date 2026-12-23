@@ -91,7 +91,7 @@ class ExposuresMixin(metaclass=ABCMeta):
         )
 
         exposures = []
-        counts: MutableMapping[str, int] = {}
+        exposure_names: set[str] = set()
         collection_groups: set[str] = set()
 
         for collection in self.metabase.get_collections(
@@ -195,13 +195,16 @@ class ExposuresMixin(metaclass=ABCMeta):
                         exposure.creator_name = creator.get("common_name", "")
                         exposure.creator_email = creator.get("email", "")
 
-                exposure.name = safe_identifier(
+                base_name = safe_identifier(
                     exposure.label,
                     fallback=f"{exposure.model}_{exposure.uid}",
                 )
-                count = counts.get(exposure.name, 0)
-                counts[exposure.name] = count + 1
-                exposure.name = exposure.name + (f"_{count}" if count > 0 else "")
+                exposure.name = base_name
+                suffix = 0
+                while exposure.name in exposure_names:
+                    suffix += 1
+                    exposure.name = f"{base_name}_{suffix}"
+                exposure_names.add(exposure.name)
 
                 depends = []
                 for depend in exposure.depends:
