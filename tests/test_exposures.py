@@ -145,6 +145,39 @@ def test_extract_exposures_native_depends(
 
 
 @pytest.mark.parametrize(
+    "table",
+    [
+        "my-project.schema.table0",
+        "`my-project.schema.table0`",
+        "`my-project`.schema.table0",
+        "`my-project`.`schema`.`table0`",
+        "`schema`.`table0`",
+        "schema.table0--comment",
+    ],
+)
+def test_extract_exposures_native_depends_bigquery(core: MockDbtMetabase, table: str):
+    query = f"SELECT * FROM {table}"
+    exposure = _Exposure(model="card", uid="", label="")
+    core._extract_exposure_card(
+        ctx=_Context(
+            model_refs={"my-project.schema.table0": "model0"},
+            database_names={1: "my-project"},
+            table_names={},
+        ),
+        exposure=exposure,
+        card={
+            "dataset_query": {
+                "type": "native",
+                "database": 1,
+                "native": {"query": query},
+            }
+        },
+    )
+    assert exposure.depends == {"my-project.schema.table0"}
+    assert exposure.native_query == query
+
+
+@pytest.mark.parametrize(
     ("query", "expected"),
     [
         (
