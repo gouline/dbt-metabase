@@ -43,6 +43,24 @@ def test_exposures_default(core: MockDbtMetabase, prefix: str):
     )
 
 
+def test_exposures_unique_names(core: MockDbtMetabase, monkeypatch):
+    items = [{"id": i, "model": "card"} for i in (1, 2, 3)]
+    names = {1: "Sales", 2: "Sales", 3: "Sales 1"}
+    monkeypatch.setattr(
+        core.metabase, "get_collections", lambda **_: [{"id": 1, "name": "A"}]
+    )
+    monkeypatch.setattr(core.metabase, "get_collection_items", lambda **_: items)
+    monkeypatch.setattr(
+        core.metabase,
+        "find_card",
+        lambda uid: {"name": names[uid], "created_at": "2024-01-01"},
+    )
+
+    exposures = core.extract_exposures(output_path=str(TMP_PATH / "unique_names"))
+
+    assert [e["body"]["name"] for e in exposures] == ["sales", "sales_1", "sales_1_1"]
+
+
 @pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
 def test_exposures_collection_grouping(core: MockDbtMetabase, prefix: str):
     cast(MockMetabase, core.metabase).prefix = prefix
