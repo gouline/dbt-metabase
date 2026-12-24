@@ -318,6 +318,7 @@ class ExposuresMixin(metaclass=ABCMeta):
         if not native_query or not database:
             return
 
+        self._extract_exposure_native_cards(ctx, exposure, stage.get("template-tags"))
         self._extract_exposure_native_query(ctx, exposure, database, native_query)
 
     def _extract_exposure_legacy_query(
@@ -370,7 +371,35 @@ class ExposuresMixin(metaclass=ABCMeta):
         if not native_query or not database:
             return
 
+        self._extract_exposure_native_cards(
+            ctx, exposure, dataset_query["native"].get("template-tags")
+        )
         self._extract_exposure_native_query(ctx, exposure, database, native_query)
+
+    def _extract_exposure_native_cards(
+        self,
+        ctx: _Context,
+        exposure: _Exposure,
+        template_tags: Mapping[str, Mapping] | Sequence[Mapping] | None,
+    ):
+        """Extracts exposures from questions and models referenced in native queries, e.g. `{{#123-name}}`."""
+
+        if isinstance(template_tags, Mapping):
+            # Metabase 62 and below: mapping by tag name, list otherwise
+            template_tags = list(template_tags.values())
+
+        for tag in template_tags or []:
+            card_id: int | None = tag.get("card-id")
+            if tag.get("type") != "card" or card_id is None:
+                continue
+
+            # Each card only needs to be followed once, also prevents infinite recursion
+            if card_id in exposure.native_cards:
+                continue
+            exposure.native_cards.add(card_id)
+
+            if found_card := self.metabase.find_card(uid=str(card_id)):
+                self._extract_exposure_card(ctx, exposure, found_card)
 
     def _extract_exposure_native_query(
         self, ctx: _Context, exposure: _Exposure, database: int, native_query: str
@@ -515,6 +544,7 @@ class _Exposure:
     last_used_at: str | None = None
     native_query: str | None = None
     depends: set[str] = dc.field(default_factory=set)
+    native_cards: set[int] = dc.field(default_factory=set)
 
 
 def _format_native_query(native_query: str) -> str:
