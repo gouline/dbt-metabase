@@ -22,7 +22,7 @@ _RESOURCE_VERSION = 2
 # Extract table references in FROM/JOIN clauses.
 # Won't recognize some valid SQL, e.g. `from "table with spaces"`.
 _EXPOSURE_PARSER = re.compile(
-    r"\b(?:from|join)\s+(?P<table>[\w.\"`]+)",
+    r"\b(?:from|join)\s+(?P<table>(?:[\w.\"`]|-(?!-))+)",
     re.IGNORECASE,
 )
 
@@ -383,7 +383,7 @@ class ExposuresMixin(metaclass=ABCMeta):
 
         # Parse SQL for exposures through FROM or JOIN clauses
         for matched_sql_ref in _EXPOSURE_PARSER.finditer(native_query):
-            sql_ref = matched_sql_ref.group("table").strip("`")
+            sql_ref = matched_sql_ref.group("table").replace("`", "")
             # BigQuery uses backticks `dataset.table`
 
             # DATABASE.schema.table -> [database, schema, table]
