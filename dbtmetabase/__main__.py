@@ -67,11 +67,11 @@ def cli(ctx: click.Context, config_path: str):
     config_path_expanded = Path(config_path).expanduser()
     if config_path_expanded.exists():
         with open(config_path_expanded, encoding="utf-8") as f:
-            config = yaml.safe_load(f).get("config", {})
+            config = (yaml.safe_load(f) or {}).get("config") or {}
             # Propagate common configs to all commands
             common = {k: v for k, v in config.items() if k not in group.commands}
             ctx.default_map = {
-                command: {**common, **config.get(command, {})}
+                command: {**common, **(config.get(command) or {})}
                 for command in group.commands
             }
 
