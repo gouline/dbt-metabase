@@ -172,12 +172,15 @@ class ExposuresMixin(metaclass=ABCMeta):
 
                     exposure.header = f"Dashboard Cards: {len(cards)}"
                     for card_ref in cards:
-                        card = card_ref.get("card", {})
-                        if "id" not in card:
-                            continue
+                        for card in (
+                            card_ref.get("card", {}),
+                            *card_ref.get("series", []),
+                        ):
+                            if "id" not in card:
+                                continue
 
-                        if card := self.metabase.find_card(uid=card["id"]):
-                            self._extract_exposure_card(ctx, exposure, card)
+                            if card := self.metabase.find_card(uid=card["id"]):
+                                self._extract_exposure_card(ctx, exposure, card)
                 else:
                     _logger.warning("Unexpected collection item '%s'", item["model"])
                     continue
