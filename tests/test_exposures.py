@@ -348,6 +348,215 @@ def test_extract_exposures_resolves_seed_and_snapshot_dependencies(
     assert ctx.model_refs[f"warehouse.analytics.{table}"] == expected_ref
 
 
+def _native_card(prefix: str, query: str, tags: object = None) -> dict:
+    """Native question in the format of the API version, `tags` is `template-tags`."""
+    if prefix == "mbql4":
+        dataset_query = {
+            "type": "native",
+            "database": 1,
+            "native": {"query": query, "template-tags": tags},
+        }
+    else:
+        dataset_query = {
+            "lib/type": "mbql/query",
+            "database": 1,
+            "stages": [
+                {
+                    "lib/type": "mbql.stage/native",
+                    "native": query,
+                    "template-tags": tags,
+                }
+            ],
+        }
+    return {
+        "name": query,
+        "created_at": "2026-01-01T00:00:00Z",
+        "dataset_query": dataset_query,
+    }
+
+
+def _gui_card(source_card: int) -> dict:
+    return {
+        "dataset_query": {
+            "lib/type": "mbql/query",
+            "database": 1,
+            "stages": [{"lib/type": "mbql.stage/mbql", "source-card": source_card}],
+        }
+    }
+
+
+def _card_tag(uid: int, slug: str = "") -> dict:
+    name = f"#{uid}{slug}"
+    return {"name": name, "display-name": name, "type": "card", "card-id": uid}
+
+
+def _extract_with_cards(
+    core: MockDbtMetabase,
+    monkeypatch: pytest.MonkeyPatch,
+    card: dict,
+    cards: dict,
+    model: str = "card",
+) -> tuple[_Exposure, list[str]]:
+    """Extracts card with other cards available in Metabase, returns requested IDs."""
+    requested: list[str] = []
+
+    def find_card(uid: str):
+        requested.append(uid)
+        return cards.get(int(uid))
+
+    monkeypatch.setattr(core.metabase, "find_card", find_card)
+    exposure = _Exposure(model=model, uid="", label="")
+    core._extract_exposure_card(
+        ctx=_Context(
+            model_refs={
+                "database.public.orders": "ref('orders')",
+                "database.public.customers": "ref('customers')",
+                "database.public.payments": "ref('payments')",
+            },
+            database_names={1: "database"},
+            table_names={},
+        ),
+        exposure=exposure,
+        card=card,
+    )
+    return exposure, requested
+
+
+@pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
+@pytest.mark.parametrize("as_list", [False, True])
+@pytest.mark.parametrize(
+    ("query", "slug"),
+    [
+        ("select sum(amount) from {{#101-paid}} p", "-paid"),
+        ("select sum(amount) from {{ #101 }} p", ""),
+        ("with p as {{#101-paid}} select sum(amount) from p", "-paid"),
+    ],
+)
+def test_extract_exposures_native_card_reference(
+    core: MockDbtMetabase,
+    monkeypatch: pytest.MonkeyPatch,
+    prefix: str,
+    as_list: bool,
+    query: str,
+    slug: str,
+):
+    tag = _card_tag(101, slug)
+    exposure, _ = _extract_with_cards(
+        core,
+        monkeypatch,
+        card=_native_card(prefix, query, [tag] if as_list else {tag["name"]: tag}),
+        cards={101: _native_card(prefix, "select * from orders")},
+    )
+    assert exposure.depends == {"database.public.orders"}
+    assert exposure.native_query == query
+
+
+def test_extract_exposures_native_card_reference_multiple(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch
+):
+    query = "select * from {{#1}} a join {{#2}} b on true join {{#3}} c on true"
+    exposure, requested = _extract_with_cards(
+        core,
+        monkeypatch,
+        card=_native_card("mbql5", query, [_card_tag(1), _card_tag(2), _card_tag(3)]),
+        cards={
+            1: _native_card("mbql5", "select * from orders"),
+            2: {**_native_card("mbql5", "select * from customers"), "type": "model"},
+            # Shares a source with the outer query, only followed once
+            3: _native_card("mbql5", "select * from {{#1}}", [_card_tag(1)]),
+        },
+    )
+    assert exposure.depends == {"database.public.orders", "database.public.customers"}
+    assert exposure.native_query == query
+    assert requested == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("model", ["card", "dashboard"])
+def test_extract_exposures_native_card_reference_nested(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, model: str
+):
+    query = "select * from {{#1}} join payments on true"
+    exposure, _ = _extract_with_cards(
+        core,
+        monkeypatch,
+        card=_native_card("mbql5", query, [_card_tag(1)]),
+        cards={
+            1: _native_card(
+                "mbql5", "select * from {{#2}} join customers on true", [_card_tag(2)]
+            ),
+            2: _gui_card(source_card=3),
+            3: _native_card("mbql4", "select * from orders"),
+        },
+        model=model,
+    )
+    assert exposure.depends == {
+        "database.public.orders",
+        "database.public.customers",
+        "database.public.payments",
+    }
+    assert exposure.native_query == (query if model == "card" else None)
+
+
+@pytest.mark.parametrize(
+    "cards",
+    [
+        {
+            1: _native_card(
+                "mbql5", "select * from orders join {{#1}} on true", [_card_tag(1)]
+            )
+        },
+        {
+            1: _native_card("mbql5", "select * from {{#2}}", [_card_tag(2)]),
+            2: _native_card(
+                "mbql5", "select * from orders join {{#1}} on true", [_card_tag(1)]
+            ),
+        },
+        {
+            1: _native_card(
+                "mbql5", "select * from orders join {{#2}} on true", [_card_tag(2)]
+            ),
+            2: _gui_card(source_card=1),
+        },
+    ],
+    ids=["self", "pair", "through_gui"],
+)
+def test_extract_exposures_native_card_reference_cycle(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, cards: dict
+):
+    exposure, _ = _extract_with_cards(core, monkeypatch, card=cards[1], cards=cards)
+    assert exposure.depends == {"database.public.orders"}
+
+
+@pytest.mark.parametrize(
+    ("tag", "expected_requested"),
+    [
+        # Deleted or not accessible
+        (_card_tag(404), ["404"]),
+        # Not runnable in Metabase without `card-id`
+        ({"name": "#1", "type": "card"}, []),
+        ({"name": "snippet: x", "type": "snippet", "snippet-id": 1}, []),
+        ({"name": "status", "type": "text"}, []),
+        ({"name": "created", "type": "dimension"}, []),
+    ],
+)
+def test_extract_exposures_native_card_reference_skipped(
+    core: MockDbtMetabase,
+    monkeypatch: pytest.MonkeyPatch,
+    tag: dict,
+    expected_requested: list[str],
+):
+    query = f"select * from orders where {{{{{tag['name']}}}}}"
+    exposure, requested = _extract_with_cards(
+        core,
+        monkeypatch,
+        card=_native_card("mbql5", query, [tag]),
+        cards={1: _native_card("mbql5", "select * from customers")},
+    )
+    assert exposure.depends == {"database.public.orders"}
+    assert exposure.native_query == query
+    assert requested == expected_requested
+
+
 class _NullDatabaseMetabase:
     def __init__(self):
         self._database = {
@@ -590,3 +799,27 @@ def test_format_native_query_wraps_literal_jinja_opening_delimiter_in_raw_blocks
     assert "{% raw %}" in description
     assert "{% endraw %}" in description
     assert "where foo like '{%}'" in description
+
+
+def test_extract_exposures_native_card_reference_output(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    outer = "select * from {{#1}} a join {{#2}} b on true"
+    cards = {
+        1: _native_card("mbql5", "select id from analytics.orders"),
+        2: _native_card("mbql5", "select amount from analytics.orders"),
+        3: _native_card("mbql5", outer, [_card_tag(1), _card_tag(2)]),
+    }
+    core = _JinjaNativeQueryCore()
+    monkeypatch.setattr(
+        core.metabase,
+        "get_collection_items",
+        lambda **_: [{"id": 3, "model": "card", "name": outer}],
+    )
+    monkeypatch.setattr(core.metabase, "find_card", lambda uid: cards[int(uid)])
+
+    exposures = list(core.extract_exposures(output_path=str(tmp_path)))
+
+    assert exposures[0]["body"]["depends_on"] == ["ref('orders')"]
+    assert outer in exposures[0]["body"]["description"]
+    assert "select id from analytics.orders" not in exposures[0]["body"]["description"]
