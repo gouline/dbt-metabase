@@ -370,13 +370,12 @@ class ExposuresMixin(metaclass=ABCMeta):
         dataset_query = card.get("dataset_query", {})
         database = dataset_query.get("database")
         native_query = dataset_query["native"]["query"]
+        template_tags = dataset_query["native"].get("template-tags")
 
         if not native_query or not database:
             return
 
-        self._extract_exposure_native_cards(
-            ctx, exposure, dataset_query["native"].get("template-tags")
-        )
+        self._extract_exposure_native_cards(ctx, exposure, template_tags)
         self._extract_exposure_native_query(ctx, exposure, database, native_query)
 
     def _extract_exposure_native_cards(
