@@ -61,6 +61,39 @@ def test_exposures_unique_names(core: MockDbtMetabase, monkeypatch):
     assert [e["body"]["name"] for e in exposures] == ["sales", "sales_1", "sales_1_1"]
 
 
+def test_exposures_dashboard_series(core: MockDbtMetabase, monkeypatch):
+    dashboard = {
+        "name": "Sales",
+        "created_at": "2024-01-01",
+        "dashcards": [{"card": {"id": 1}, "series": [{"id": 2}]}],
+    }
+    queries = {1: "SELECT * FROM orders", 2: "SELECT * FROM customers"}
+    monkeypatch.setattr(
+        core.metabase, "get_collections", lambda **_: [{"id": 1, "name": "A"}]
+    )
+    monkeypatch.setattr(
+        core.metabase,
+        "get_collection_items",
+        lambda **_: [{"id": 1, "model": "dashboard"}],
+    )
+    monkeypatch.setattr(core.metabase, "find_dashboard", lambda uid: dashboard)
+    monkeypatch.setattr(
+        core.metabase,
+        "find_card",
+        lambda uid: {
+            "dataset_query": {
+                "type": "native",
+                "database": 2,
+                "native": {"query": queries[uid]},
+            }
+        },
+    )
+
+    exposures = core.extract_exposures(output_path=str(TMP_PATH / "dashboard_series"))
+
+    assert exposures[0]["body"]["depends_on"] == ["ref('customers')", "ref('orders')"]
+
+
 @pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
 def test_exposures_collection_grouping(core: MockDbtMetabase, prefix: str):
     cast(MockMetabase, core.metabase).prefix = prefix
