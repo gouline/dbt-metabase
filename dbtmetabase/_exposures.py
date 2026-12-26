@@ -11,6 +11,8 @@ from typing import (
     Any,
 )
 
+import requests
+
 from dbtmetabase.metabase import Metabase
 
 from .errors import ArgumentError
@@ -309,6 +311,8 @@ class ExposuresMixin(metaclass=ABCMeta):
             for join_stage in join.get("stages", []):
                 self._extract_exposure_mbql5_stage(ctx, exposure, card, join_stage)
 
+        self._extract_exposure_implicit_joins(ctx, exposure, card, stage)
+
     def _extract_exposure_mbql5_native(
         self, ctx: _Context, exposure: _Exposure, card: Mapping, stage: Mapping
     ):
@@ -361,6 +365,56 @@ class ExposuresMixin(metaclass=ABCMeta):
                 joined_table = ctx.table_names[join_source].lower()
                 exposure.depends.add(joined_table)
                 _logger.info("Extracted model '%s' from join", joined_table)
+
+        self._extract_exposure_implicit_joins(ctx, exposure, card, query)
+
+    def _extract_exposure_implicit_joins(
+        self, ctx: _Context, exposure: _Exposure, card: Mapping, query: Mapping
+    ):
+        """Extracts exposures from tables reached through foreign keys, which are not listed in `joins`."""
+
+        foreign_keys = _implicit_join_keys(query)
+        database: int | None = card.get("dataset_query", {}).get("database")
+        if not foreign_keys or not database:
+            return
+
+        # Only requested when needed and once per database, large response
+        if database not in ctx.foreign_key_tables:
+            ctx.foreign_key_tables[database] = self._find_foreign_key_tables(database)
+
+        for foreign_key in foreign_keys:
+            table_id = ctx.foreign_key_tables[database].get(foreign_key)
+            if table_id is not None and table_id in ctx.table_names:
+                table_name = ctx.table_names[table_id].lower()
+                exposure.depends.add(table_name)
+                _logger.info("Extracted model '%s' from foreign key", table_name)
+
+    def _find_foreign_key_tables(self, database: int) -> Mapping[int, int]:
+        """Finds target table IDs by foreign key field ID."""
+
+        try:
+            metadata = self.metabase.get_database_metadata(str(database))
+        except requests.exceptions.RequestException as error:
+            _logger.warning(
+                "Metadata of database '%s' not available, skipping tables reached through foreign keys: %s",
+                database,
+                error,
+            )
+            return {}
+
+        targets: MutableMapping[int, int] = {}
+        field_tables: MutableMapping[int, int] = {}
+        for table in metadata.get("tables", []):
+            for field in table.get("fields", []):
+                field_tables[field["id"]] = table["id"]
+                if target := field.get("fk_target_field_id"):
+                    targets[field["id"]] = target
+
+        return {
+            foreign_key: field_tables[target]
+            for foreign_key, target in targets.items()
+            if target in field_tables
+        }
 
     def _extract_exposure_legacy_native(
         self, ctx: _Context, exposure: _Exposure, card: Mapping
@@ -529,6 +583,9 @@ class _Context:
     model_refs: Mapping[str, str]
     database_names: Mapping[int, str]
     table_names: Mapping[int, str]
+    foreign_key_tables: MutableMapping[int, Mapping[int, int]] = dc.field(
+        default_factory=dict
+    )
 
 
 @dc.dataclass
@@ -547,6 +604,24 @@ class _Exposure:
     native_query: str | None = None
     depends: set[str] = dc.field(default_factory=set)
     native_cards: set[int] = dc.field(default_factory=set)
+
+
+def _implicit_join_keys(clause: Any) -> set[int]:
+    """Collects foreign key field IDs from field options, e.g. `["field", 91, {"source-field": 79}]`."""
+    keys: set[int] = set()
+    if isinstance(clause, Mapping):
+        # Joined explicitly when there is an alias, `source-field` is only informational
+        foreign_key: int | None = clause.get("source-field")
+        if foreign_key is not None and not clause.get("join-alias"):
+            keys.add(foreign_key)
+        for key, value in clause.items():
+            # Metadata describes available columns, not the ones used
+            if key not in ("lib/stage-metadata", "source-metadata"):
+                keys |= _implicit_join_keys(value)
+    elif isinstance(clause, list):
+        for value in clause:
+            keys |= _implicit_join_keys(value)
+    return keys
 
 
 def _format_native_query(native_query: str) -> str:

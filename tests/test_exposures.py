@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+import requests
 import yaml
 
 from dbtmetabase._exposures import (
@@ -555,6 +556,255 @@ def test_extract_exposures_native_card_reference_skipped(
     assert exposure.depends == {"database.public.orders"}
     assert exposure.native_query == query
     assert requested == expected_requested
+
+
+def _clause(prefix: str, name: str, *args: object, **options: object) -> list:
+    """Clause in the format of the API version, options are second in MBQL 5 and last otherwise."""
+    opts = {k.replace("_", "-"): v for k, v in options.items()}
+    if prefix == "mbql5":
+        opts["lib/uuid"] = "03f8cbb5-8474-40dc-b245-f0f50455b892"
+        return [name, opts, *args]
+    return [name, *args, opts or None] if name == "field" else [name, *args]
+
+
+def _query_card(prefix: str, query: dict) -> dict:
+    """GUI question in the format of the API version, `query` is its only stage."""
+    if prefix == "mbql5":
+        dataset_query = {
+            "lib/type": "mbql/query",
+            "database": 2,
+            "stages": [{"lib/type": "mbql.stage/mbql", **query}],
+        }
+    else:
+        dataset_query = {"type": "query", "database": 2, "query": query}
+    return {
+        "name": "Question",
+        "created_at": "2026-01-01T00:00:00Z",
+        "dataset_query": dataset_query,
+    }
+
+
+def _first_name(prefix: str, **options: object) -> list:
+    """customers.first_name through orders.customer_id"""
+    return _clause(prefix, "field", 91, source_field=79, **options)
+
+
+def _extract_questions(
+    core: MockDbtMetabase,
+    monkeypatch: pytest.MonkeyPatch,
+    prefix: str,
+    cards: dict,
+    questions: tuple[int, ...] = (1,),
+) -> tuple[list[list[str]], int]:
+    """Extracts questions, returns dependencies of each and number of metadata requests."""
+    metabase = cast(MockMetabase, core.metabase)
+    metabase.prefix = prefix
+    monkeypatch.setattr(
+        metabase, "get_collections", lambda **_: [{"id": 1, "name": "A"}]
+    )
+    monkeypatch.setattr(
+        metabase,
+        "get_collection_items",
+        lambda **_: [{"id": uid, "model": "card"} for uid in questions],
+    )
+    monkeypatch.setattr(metabase, "find_card", lambda uid: cards[int(uid)])
+
+    exposures = core.extract_exposures(output_path=str(TMP_PATH / "foreign_key"))
+
+    paths = [call["path"] for call in metabase.api_calls]
+    return (
+        [e["body"]["depends_on"] for e in exposures],
+        paths.count("/api/database/2/metadata"),
+    )
+
+
+@pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
+@pytest.mark.parametrize(
+    "place",
+    ["breakout", "fields", "filter", "aggregation", "expression", "order-by", "name"],
+)
+def test_exposures_foreign_key(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, prefix: str, place: str
+):
+    first_name = _first_name(prefix)
+    equals = _clause(prefix, "=", first_name, "Ann")
+    count = _clause(prefix, "count")
+    upper = _clause(prefix, "upper", first_name)
+    query = {
+        "breakout": {"aggregation": [count], "breakout": [first_name]},
+        "fields": {"fields": [first_name]},
+        "filter": {"filters": [equals]} if prefix == "mbql5" else {"filter": equals},
+        "aggregation": {"aggregation": [_clause(prefix, "distinct", first_name)]},
+        "expression": {
+            "expressions": [upper] if prefix == "mbql5" else {"Upper": upper}
+        },
+        "order-by": {"order-by": [_clause(prefix, "asc", first_name)]},
+        "name": {
+            "breakout": [
+                _clause(
+                    prefix,
+                    "field",
+                    "first_name",
+                    source_field=79,
+                    base_type="type/Text",
+                )
+            ]
+        },
+    }[place]
+
+    card = _query_card(prefix, {"source-table": 10, **query})
+    depends, requests_count = _extract_questions(core, monkeypatch, prefix, {1: card})
+
+    assert depends == [["ref('customers')", "ref('orders')"]]
+    assert requests_count == 1
+
+
+@pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
+def test_exposures_foreign_key_of_join(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, prefix: str
+):
+    join: dict = {"alias": "Orders", "fields": "none"}
+    condition = _clause(
+        prefix,
+        "=",
+        _clause(prefix, "field", 112),
+        _clause(prefix, "field", 84, join_alias="Orders"),
+    )
+    if prefix == "mbql5":
+        join["conditions"] = [condition]
+        join["stages"] = [{"lib/type": "mbql.stage/mbql", "source-table": 10}]
+    else:
+        join["condition"] = condition
+        join["source-table"] = 10
+    query = {
+        "source-table": 18,
+        "joins": [join],
+        "breakout": [_first_name(prefix, source_field_join_alias="Orders")],
+    }
+
+    depends, _ = _extract_questions(
+        core, monkeypatch, prefix, {1: _query_card(prefix, query)}
+    )
+
+    assert depends == [["ref('customers')", "ref('orders')", "ref('payments')"]]
+
+
+@pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
+def test_exposures_foreign_key_requested_once(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, prefix: str
+):
+    on_card = {"source-card": 1} if prefix == "mbql5" else {"source-table": "card__1"}
+    breakout = {"breakout": [_first_name(prefix)]}
+    cards = {
+        1: _query_card(prefix, {"source-table": 10}),
+        2: _query_card(prefix, {**on_card, **breakout}),
+        3: _query_card(prefix, {"source-table": 10, **breakout}),
+    }
+
+    depends, requests_count = _extract_questions(
+        core, monkeypatch, prefix, cards, questions=(1, 2, 3)
+    )
+
+    both = ["ref('customers')", "ref('orders')"]
+    assert depends == [["ref('orders')"], both, both]
+    assert requests_count == 1
+
+
+@pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
+def test_exposures_foreign_key_not_requested(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, prefix: str
+):
+    # Recorded questions: explicit join, question on that question, native query
+    cast(MockMetabase, core.metabase).prefix = prefix
+    recorded = {uid: core.metabase.find_card(str(uid)) for uid in (27, 28, 32)}
+    cards = {
+        **recorded,
+        # Same table, column of an explicit join and metadata of unused columns
+        1: _query_card(
+            prefix,
+            {
+                "source-table": 10,
+                "breakout": [
+                    _clause(prefix, "field", 78),
+                    _first_name(prefix, join_alias="Customers"),
+                ],
+                "lib/stage-metadata": {"columns": [{"field_ref": _first_name(prefix)}]},
+                "source-metadata": [{"field_ref": _first_name(prefix)}],
+            },
+        ),
+    }
+
+    depends, requests_count = _extract_questions(
+        core, monkeypatch, prefix, cards, questions=(27, 28, 32, 1)
+    )
+
+    both = ["ref('customers')", "ref('orders')"]
+    assert depends == [both, both, ["ref('orders')"], ["ref('orders')"]]
+    assert requests_count == 0
+
+
+@pytest.mark.parametrize("prefix", ["mbql4", "mbql5"])
+def test_exposures_foreign_key_unresolved(
+    core: MockDbtMetabase, monkeypatch: pytest.MonkeyPatch, prefix: str
+):
+    models = [m for m in core.manifest.read_models() if m.name != "customers"]
+    monkeypatch.setattr(core.manifest, "read_models", lambda: models)
+    cards = {
+        # Table is not a dbt model
+        1: _query_card(prefix, {"source-table": 10, "fields": [_first_name(prefix)]}),
+        # Not a foreign key anymore and deleted field
+        2: _query_card(
+            prefix,
+            {
+                "source-table": 10,
+                "fields": [
+                    _clause(prefix, "field", 91, source_field=78),
+                    _clause(prefix, "field", 91, source_field=404),
+                ],
+            },
+        ),
+    }
+
+    depends, _ = _extract_questions(core, monkeypatch, prefix, cards, questions=(1, 2))
+
+    assert depends == [["ref('orders')"], ["ref('orders')"]]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        requests.exceptions.HTTPError("403 Client Error"),
+        requests.exceptions.ReadTimeout("Read timed out"),
+        None,
+    ],
+    ids=["refused", "timeout", "empty"],
+)
+def test_exposures_foreign_key_metadata_not_available(
+    core: MockDbtMetabase,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception | None,
+):
+    requested: list[str] = []
+
+    def get_database_metadata(uid: str) -> dict:
+        requested.append(uid)
+        if error:
+            raise error
+        return {}
+
+    monkeypatch.setattr(core.metabase, "get_database_metadata", get_database_metadata)
+    card = _query_card(
+        "mbql5", {"source-table": 10, "breakout": [_first_name("mbql5")]}
+    )
+
+    depends, _ = _extract_questions(
+        core, monkeypatch, "mbql5", {1: card, 2: card}, questions=(1, 2)
+    )
+
+    assert depends == [["ref('orders')"], ["ref('orders')"]]
+    assert requested == ["2"]
+    assert ("Metadata of database '2' not available" in caplog.text) == bool(error)
 
 
 class _NullDatabaseMetabase:
