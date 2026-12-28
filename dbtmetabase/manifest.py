@@ -42,6 +42,9 @@ _MODEL_META_FIELDS = _COMMON_META_FIELDS + [
 DEFAULT_DATABASE = ""
 DEFAULT_SCHEMA = "PUBLIC"
 
+# Quotes that dbt adapters put around identifiers
+_QUOTES = '"`[]'
+
 # Foreign key constraint: "schema.model (column)" / "model (column)"
 _CONSTRAINT_FK_PARSER = re.compile(r"(?P<model>.+)\s+\((?P<column>.+)\)")
 # Ref parser: "ref('model')"
@@ -128,7 +131,10 @@ class Manifest:
 
         columns = [
             self._read_column(
-                column, schema, relationships.get(column["name"]), ref_nodes
+                column,
+                schema,
+                relationships.get(column["name"].strip(_QUOTES)),
+                ref_nodes,
             )
             for column in manifest_model.get("columns", {}).values()
         ]
@@ -296,9 +302,12 @@ class Manifest:
 
                 fk_target_schema = fk_target_model.get("schema", DEFAULT_SCHEMA)
                 fk_target_table = f"{fk_target_schema}.{fk_target_table}"
-                fk_target_field = child["test_metadata"]["kwargs"]["field"].strip('"')
+                fk_target_field = child["test_metadata"]["kwargs"]["field"].strip(
+                    _QUOTES
+                )
 
-                relationships[child["column_name"]] = {
+                column_name = (child["column_name"] or "").strip(_QUOTES)
+                relationships[column_name] = {
                     "fk_target_table": fk_target_table,
                     "fk_target_field": fk_target_field,
                 }
@@ -390,7 +399,7 @@ class Manifest:
 
         column.semantic_type = "type/FK"
         column.fk_target_table = ".".join([x.strip('"`') for x in fk_target_table_path])
-        column.fk_target_field = fk_target_field.strip('"')
+        column.fk_target_field = fk_target_field.strip(_QUOTES)
         _logger.debug(
             "Relation from '%s' to '%s.%s'",
             column.name,
