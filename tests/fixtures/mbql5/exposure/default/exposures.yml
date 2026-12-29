@@ -17,8 +17,8 @@ exposures:
     config:
       meta:
         last_used_at: '2024-10-12T03:43:09.869884Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
   - name: dummy
     label: Dummy
     description: '### Visualization: Table
@@ -55,8 +55,8 @@ exposures:
       meta:
         average_query_time: '0:00.028'
         last_used_at: '2024-10-12T03:43:09.869884Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
   - name: dummy_1
     label: Dummy
     description: '### Visualization: Table
@@ -93,8 +93,8 @@ exposures:
       meta:
         average_query_time: '0:00.024'
         last_used_at: '2024-10-12T03:43:09.869884Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
   - name: orders___customers
     label: Orders + Customers
     description: '### Visualization: Table
@@ -123,8 +123,8 @@ exposures:
       meta:
         average_query_time: '0:00.187'
         last_used_at: '2025-01-30T09:52:27.789583Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
   - name: orders___customers__filtered_by_status_is_completed
     label: Orders + Customers, Filtered by Status is completed
     description: '### Visualization: Table
@@ -153,8 +153,8 @@ exposures:
       meta:
         average_query_time: '0:00.433'
         last_used_at: '2025-01-30T09:52:27.789583Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
   - name: returned_order_count_sql
     label: Returned Order Count SQL
     description: "### Visualization: Scalar\n\nNo description provided in Metabase\n\
@@ -174,8 +174,8 @@ exposures:
       meta:
         average_query_time: '0:00.317'
         last_used_at: '2025-01-30T09:52:27.789583Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
   - name: the_dashboard
     label: The Dashboard
     description: '### Dashboard Cards: 3
@@ -202,8 +202,9 @@ exposures:
       - ref('orders')
       - ref('stg_orders')
       - ref('stg_payments')
-    tags:
-      - metabase
+    config:
+      tags:
+        - metabase
   - name: transactions
     label: Transactions
     description: '### Visualization: Table
@@ -231,5 +232,5 @@ exposures:
       meta:
         average_query_time: '0:00.134'
         last_used_at: '2024-12-20T12:30:05.932096Z'
-    tags:
-      - metabase
+      tags:
+        - metabase
