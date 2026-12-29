@@ -75,6 +75,26 @@ def test_relationships_depends_on_order(tmp_path):
     assert relationships(reversed_path) == expected
 
 
+@pytest.mark.parametrize("quoted", ['"{}"', "`{}`", "[{}]"])
+def test_relationships_quoted_column(tmp_path, quoted):
+    # dbt quotes `column_name` of tests on columns that have `quote: true`.
+    manifest = json.loads((FIXTURES_PATH / "manifest-v12.json").read_text())
+    for node in manifest["nodes"].values():
+        if node.get("test_metadata", {}).get("name") == "relationships":
+            node["column_name"] = quoted.format(node["column_name"])
+            kwargs = node["test_metadata"]["kwargs"]
+            kwargs["field"] = quoted.format(kwargs["field"])
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest))
+
+    models = {model.name: model for model in Manifest(path).read_models()}
+    column = next(c for c in models["stg_orders"].columns if c.name == "sku_id")
+
+    assert column.semantic_type == "type/FK"
+    assert column.fk_target_table == "inventory.skus"
+    assert column.fk_target_field == "sku_id"
+
+
 def test_relationships_versioned_models():
     # Unique IDs of versioned models end in the version, not the model name.
     manifest = MockManifest(FIXTURES_PATH / "manifest-versioned.json")
