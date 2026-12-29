@@ -348,6 +348,32 @@ def test_extract_exposures_resolves_seed_and_snapshot_dependencies(
     assert ctx.model_refs[f"warehouse.analytics.{table}"] == expected_ref
 
 
+def test_extract_exposures_legacy_nested_query_joins(core: MockDbtMetabase):
+    # Summarizing a second time nests the earlier stage in "source-query"
+    ctx = _Context(
+        model_refs={},
+        database_names={},
+        table_names={1: "database.public.orders", 2: "database.public.customers"},
+    )
+    exposure = _Exposure(model="card", uid="", label="")
+    query = {
+        "source-query": {
+            "source-table": 1,
+            "joins": [{"source-table": 2}],
+            "aggregation": [["count"]],
+        },
+        "aggregation": [["count"]],
+    }
+
+    core._extract_exposure_card(
+        ctx=ctx,
+        exposure=exposure,
+        card={"table_id": 1, "dataset_query": {"type": "query", "query": query}},
+    )
+
+    assert exposure.depends == {"database.public.orders", "database.public.customers"}
+
+
 def _native_card(prefix: str, query: str, tags: object = None) -> dict:
     """Native question in the format of the API version, `tags` is `template-tags`."""
     if prefix == "mbql4":

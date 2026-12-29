@@ -332,6 +332,11 @@ class ExposuresMixin(metaclass=ABCMeta):
         dataset_query = card.get("dataset_query", {})
         query = dataset_query.get("query", {})
 
+        if source_query := query.get("source-query"):
+            # Earlier stage of a multi-stage question
+            source_stage = {**card, "dataset_query": {"query": source_query}}
+            self._extract_exposure_legacy_query(ctx, exposure, source_stage)
+
         query_source: str | int = query.get("source-table", card.get("table_id"))
         if isinstance(query_source, str) and query_source.startswith("card__"):
             # Question based on another question
