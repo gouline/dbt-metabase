@@ -157,6 +157,7 @@ class Manifest:
             description=description,
             columns=columns,
             unique_id=unique_id,
+            version=manifest_model.get("version"),
             source=source,
             tags=manifest_model.get("tags", []),
             **meta,
@@ -478,6 +479,7 @@ class Model:
     caveats: str | None = None
 
     unique_id: str | None = None
+    version: str | float | None = None
     source: str | None = None
     tags: Sequence[str] | None = dc.field(default_factory=list)
 
@@ -486,6 +488,9 @@ class Model:
     @property
     def ref(self) -> str | None:
         if self.group == Group.nodes:
+            if self.version is not None:
+                # Refs without a version resolve to the latest one.
+                return f"ref('{self.name}', v={self.version!r})"
             return f"ref('{self.name}')"
         elif self.group == Group.sources:
             return f"source('{self.source}', '{self.name}')"

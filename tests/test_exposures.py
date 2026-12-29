@@ -348,6 +348,71 @@ def test_extract_exposures_resolves_seed_and_snapshot_dependencies(
     assert ctx.model_refs[f"warehouse.analytics.{table}"] == expected_ref
 
 
+@pytest.mark.parametrize(
+    ("version", "expected_ref"),
+    [
+        (None, "ref('customers')"),
+        (1, "ref('customers', v=1)"),
+        (1.5, "ref('customers', v=1.5)"),
+        ("beta", "ref('customers', v='beta')"),
+    ],
+)
+def test_model_ref_version(version: str | float | None, expected_ref: str):
+    model = Model(
+        database="warehouse",
+        schema="analytics",
+        group=Group.nodes,
+        name="customers",
+        alias="customers",
+        version=version,
+    )
+
+    assert model.ref == expected_ref
+
+
+def test_exposures_versioned_models(core: MockDbtMetabase, monkeypatch):
+    # Every version has its own table, but they all share the model name
+    monkeypatch.setattr(
+        core, "_manifest", Manifest(FIXTURES_PATH / "manifest-versioned.json")
+    )
+    tables = {1: "contractors_v1", 2: "customers_v2", 3: "orders"}
+    database = {"details": {"dbname": "dbtmetabase"}}
+    monkeypatch.setattr(core.metabase, "get_databases", lambda: [{"id": 1, **database}])
+    monkeypatch.setattr(
+        core.metabase,
+        "get_tables",
+        lambda: [
+            {"id": uid, "name": name, "schema": "public", "db": database}
+            for uid, name in tables.items()
+        ],
+    )
+    monkeypatch.setattr(
+        core.metabase, "get_collections", lambda **_: [{"id": 1, "name": "A"}]
+    )
+    monkeypatch.setattr(
+        core.metabase,
+        "get_collection_items",
+        lambda **_: [{"id": uid, "model": "card"} for uid in tables],
+    )
+    monkeypatch.setattr(
+        core.metabase,
+        "find_card",
+        lambda uid: {
+            "name": tables[uid],
+            "created_at": "2024-01-01",
+            "dataset_query": {"type": "query", "query": {"source-table": uid}},
+        },
+    )
+
+    exposures = core.extract_exposures(output_path=str(TMP_PATH / "versioned"))
+
+    assert {e["body"]["name"]: e["body"]["depends_on"] for e in exposures} == {
+        "contractors_v1": ["ref('contractors', v=1)"],
+        "customers_v2": ["ref('customers', v=2)"],
+        "orders": ["ref('orders')"],
+    }
+
+
 def test_extract_exposures_legacy_nested_query_joins(core: MockDbtMetabase):
     # Summarizing a second time nests the earlier stage in "source-query"
     ctx = _Context(
