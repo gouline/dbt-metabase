@@ -524,7 +524,7 @@ class ExposuresMixin(metaclass=ABCMeta):
             exposure.setdefault("config", {})["meta"] = meta
 
         if tags:
-            exposure["tags"] = list(tags)
+            exposure.setdefault("config", {})["tags"] = list(tags)
 
         return exposure
 
