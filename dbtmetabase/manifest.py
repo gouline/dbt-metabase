@@ -47,8 +47,12 @@ _QUOTES = '"`[]'
 
 # Foreign key constraint: "schema.model (column)" / "model (column)"
 _CONSTRAINT_FK_PARSER = re.compile(r"(?P<model>.+)\s+\((?P<column>.+)\)")
-# Ref parser: "ref('model')"
-_REF_PARSER = re.compile(r"ref\('(?P<model>.+)'\)")
+# Ref parser: "ref('model')", "ref('package', 'model')",
+# "ref('model', version=2)" (either quote style, optional whitespace)
+_REF_PARSER = re.compile(
+    r"ref\(\s*(['\"])(?P<first>[^'\"]+)\1\s*"
+    r"(?:,\s*(['\"])(?P<second>[^'\"]+)\3)?"
+)
 
 
 class Manifest:
@@ -357,8 +361,10 @@ class Manifest:
                     constraint_to_columns := constraint.get("to_columns")
                 ):
                     if ref := _REF_PARSER.search(constraint_to):
-                        # ref('model') -> model
-                        fk_target_table = ref.group("model")
+                        # ref('model') / ref('package', 'model') -> model
+                        fk_target_table = ref.group("second") or ref.group(
+                            "first"
+                        )
                         if target := (ref_nodes or {}).get(fk_target_table):
                             fk_target_table = ".".join(target)
                         fk_target_field = constraint_to_columns[0]
