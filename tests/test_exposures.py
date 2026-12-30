@@ -160,6 +160,26 @@ def test_exposures_grouping_type(core: MockDbtMetabase, prefix: str):
             "SELECT * FROM `schema.table0`",
             {"database.schema.table0"},
         ),
+        (
+            "SELECT * FROM schema.table0, table1",
+            {"database.schema.table0", "database.public.table1"},
+        ),
+        (
+            "SELECT * FROM schema.table0 t0 , table1 AS t1 WHERE t0.id = t1.id",
+            {"database.schema.table0", "database.public.table1"},
+        ),
+        (
+            'SELECT * FROM other o,\n  "schema"."table0" AS "t0",\n  table1',
+            {"database.schema.table0", "database.public.table1"},
+        ),
+        (
+            "WITH table1 AS (SELECT 1) SELECT * FROM schema.table0, table1",
+            {"database.schema.table0"},
+        ),
+        (
+            "SELECT * FROM schema.table0 ORDER BY id, table1",
+            {"database.schema.table0"},
+        ),
     ],
 )
 def test_extract_exposures_native_depends(
