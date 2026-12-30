@@ -374,9 +374,7 @@ class Manifest:
                 ):
                     if ref := _REF_PARSER.search(constraint_to):
                         # ref('model') / ref('package', 'model') -> model
-                        fk_target_table = ref.group("second") or ref.group(
-                            "first"
-                        )
+                        fk_target_table = ref.group("second") or ref.group("first")
                         if target := (ref_nodes or {}).get(fk_target_table):
                             fk_target_table = ".".join(target)
                         fk_target_field = constraint_to_columns[0]
