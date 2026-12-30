@@ -19,19 +19,20 @@ from .manifest import DEFAULT_SCHEMA, Manifest, Model
 
 _RESOURCE_VERSION = 2
 
-_TABLE_PATTERN = r"(?:[\w.\"`]|-(?!-))+"
+# [name] only at the start of a name or after a dot, not as in `column[1]`
+_TABLE_PATTERN = r"(?:(?<![\w\"`\]])\[[\w-]+\]|[\w.\"`]|-(?!-))+"
 
 # Extract table references in FROM/JOIN clauses, including comma-separated ones.
 # Won't recognize some valid SQL, e.g. `from "table with spaces"`.
 _EXPOSURE_PARSER = re.compile(
     rf"\b(?:from|join)\s+(?P<tables>{_TABLE_PATTERN}"
-    rf"(?:(?:\s+(?:as\s+)?[\w\"`]+)?\s*,\s*{_TABLE_PATTERN})*)",
+    rf"(?:(?:\s+(?:as\s+)?(?:[\w\"`]+|\[\w+\]))?\s*,\s*{_TABLE_PATTERN})*)",
     re.IGNORECASE,
 )
 
 # Extract CTE names from `WITH ... AS (...)` and subsequent `), ... AS (...)`.
 _CTE_PARSER = re.compile(
-    r"(?:\bwith|\)\s*,)\s*(?P<cte>\w+)\s+as",
+    r"(?:\bwith|\)\s*,)\s*\[?(?P<cte>\w+)\]?\s+as",
     re.IGNORECASE,
 )
 
@@ -432,7 +433,7 @@ class ExposuresMixin(metaclass=ABCMeta):
             sql_ref = sql_ref.replace("`", "")
 
             # DATABASE.schema.table -> [database, schema, table]
-            parsed_model_path = [s.strip('"').lower() for s in sql_ref.split(".")]
+            parsed_model_path = [s.strip('"[]').lower() for s in sql_ref.split(".")]
 
             # Scrub CTEs (qualified sql_refs can not reference CTEs)
             if parsed_model_path[-1] in ctes and "." not in sql_ref:
