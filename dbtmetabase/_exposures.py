@@ -19,10 +19,13 @@ from .manifest import DEFAULT_SCHEMA, Manifest, Model
 
 _RESOURCE_VERSION = 2
 
-# Extract table references in FROM/JOIN clauses.
+_TABLE_PATTERN = r"(?:[\w.\"`]|-(?!-))+"
+
+# Extract table references in FROM/JOIN clauses, including comma-separated ones.
 # Won't recognize some valid SQL, e.g. `from "table with spaces"`.
 _EXPOSURE_PARSER = re.compile(
-    r"\b(?:from|join)\s+(?P<table>(?:[\w.\"`]|-(?!-))+)",
+    rf"\b(?:from|join)\s+(?P<tables>{_TABLE_PATTERN}"
+    rf"(?:(?:\s+(?:as\s+)?[\w\"`]+)?\s*,\s*{_TABLE_PATTERN})*)",
     re.IGNORECASE,
 )
 
@@ -418,9 +421,15 @@ class ExposuresMixin(metaclass=ABCMeta):
         ]
 
         # Parse SQL for exposures through FROM or JOIN clauses
-        for matched_sql_ref in _EXPOSURE_PARSER.finditer(native_query):
-            sql_ref = matched_sql_ref.group("table").replace("`", "")
+        sql_refs = [
+            # Drop the alias, `table AS t` -> `table`
+            table.split()[0]
+            for matched_sql_refs in _EXPOSURE_PARSER.finditer(native_query)
+            for table in matched_sql_refs.group("tables").split(",")
+        ]
+        for sql_ref in sql_refs:
             # BigQuery uses backticks `dataset.table`
+            sql_ref = sql_ref.replace("`", "")
 
             # DATABASE.schema.table -> [database, schema, table]
             parsed_model_path = [s.strip('"').lower() for s in sql_ref.split(".")]
