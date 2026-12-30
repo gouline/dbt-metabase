@@ -127,7 +127,7 @@ class Manifest:
         schema = manifest_model["schema"]
         unique_id = manifest_model["unique_id"]
 
-        relationships = self._read_relationships(manifest, group, unique_id)
+        relationships = self._read_relationships(manifest, unique_id)
 
         columns = [
             self._read_column(
@@ -196,13 +196,12 @@ class Manifest:
     def _read_relationships(
         self,
         manifest: Mapping,
-        group: Group,
         unique_id: str,
     ) -> Mapping[str, Mapping[str, str]]:
         relationships = {}
 
         for child_id in manifest["child_map"][unique_id]:
-            child = manifest.get(group, {}).get(child_id, {})
+            child = manifest["nodes"].get(child_id, {})
             child_name = child.get("alias", child.get("name"))
 
             if (
@@ -214,15 +213,19 @@ class Manifest:
                 # Using child[depends_on][nodes] and excluding the current model is better.
 
                 # Nodes contain at most two tables: referenced model and current model (optional).
-                depends_on_nodes = list(child["depends_on"][group])
+                depends_on_nodes = list(child["depends_on"]["nodes"])
 
                 # Relationships on disabled models mention them in refs but not depends_on,
                 # which confuses the filtering logic that follows.
                 # Refs use the node name, but unique IDs of versioned models end in the version.
                 # Versions can be integers in nodes but strings in refs.
                 depends_on_names = set()
+                depends_on_sources = {}
                 for node_id in depends_on_nodes:
-                    node = manifest[group].get(node_id, {})
+                    if source := manifest["sources"].get(node_id):
+                        source_ref = (source["source_name"], source["name"])
+                        depends_on_sources[source_ref] = node_id
+                    node = manifest["nodes"].get(node_id, {})
                     node_name = node.get("name", node_id.split(".")[-1])
                     node_version = node.get("version")
                     if node_version is not None:
@@ -243,6 +246,9 @@ class Manifest:
                         ref_name = ref[0]
                     if (ref_name, ref_version) not in depends_on_names:
                         mismatched_refs.append(ref_name)
+                for source_ref in child.get("sources", []):
+                    if tuple(source_ref) not in depends_on_sources:
+                        mismatched_refs.append(".".join(source_ref))
 
                 if mismatched_refs:
                     _logger.debug(
@@ -265,6 +271,11 @@ class Manifest:
                 # The tested model is attached_node; dbt v2 lists it first in depends_on, dbt-core last.
                 if len(depends_on_nodes) == 2:
                     tested_node = child.get("attached_node") or depends_on_nodes[1]
+                    if (child.get("file_key_name") or "").startswith("sources."):
+                        # No attached_node on source tests: the last source() is theirs
+                        tested_node = depends_on_sources.get(
+                            tuple(child["sources"][-1])
+                        )
                     if tested_node != unique_id:
                         _logger.debug(
                             "Circular dependency '%s' for relationship '%s', skipping",
