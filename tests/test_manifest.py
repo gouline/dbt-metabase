@@ -633,6 +633,10 @@ def test_read_models_includes_seed_and_snapshot():
     ("constraint_to", "expected_table"),
     [
         ("ref('orders')", "public.orders"),
+        ("ref('orders', version=2)", "public.orders"),
+        ('ref("orders")', "public.orders"),
+        ("ref('package', 'orders')", "public.orders"),
+        ("ref( 'orders' )", "public.orders"),
         ('"project"."public"."orders"', "public.orders"),
         ('"public"."orders"', "public.orders"),
         ("`project`.`public`.`orders`", "public.orders"),
