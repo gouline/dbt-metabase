@@ -95,6 +95,48 @@ def test_relationships_quoted_column(tmp_path, quoted):
     assert column.fk_target_field == "sku_id"
 
 
+def test_relationships_on_source(tmp_path):
+    # Turn the test on `stg_orders.sku_id` into a test on the source `skus.sku_id`
+    # pointing at `stg_orders`: dbt-core sets no `attached_node` for those.
+    manifest = json.loads((FIXTURES_PATH / "manifest-v12.json").read_text())
+    for node in manifest["nodes"].values():
+        if node.get("test_metadata", {}).get("name") == "relationships":
+            if node["column_name"] == "sku_id":
+                node.update(attached_node=None, file_key_name="sources.inventory")
+    source = manifest["sources"]["source.sandbox.inventory.skus"]
+    source["columns"] = {"sku_id": {"name": "sku_id"}}
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest))
+
+    models = {model.name: model for model in Manifest(path).read_models()}
+    source_column = models["skus"].columns[0]
+    model_column = next(c for c in models["stg_orders"].columns if c.name == "sku_id")
+
+    assert source_column.fk_target_table == "public.stg_orders"
+    assert source_column.fk_target_field == "sku_id"
+    assert model_column.fk_target_table is None
+
+
+def test_relationships_to_disabled_source(tmp_path):
+    # dbt keeps a disabled source in `sources` of the test, but not in `depends_on`.
+    manifest = json.loads((FIXTURES_PATH / "manifest-v12.json").read_text())
+    for node in manifest["nodes"].values():
+        if node.get("test_metadata", {}).get("name") == "relationships":
+            if node["column_name"] == "sku_id":
+                node["sources"] = [["inventory", "disabled"], ["inventory", "skus"]]
+                node["refs"] = []
+                node["depends_on"]["nodes"] = ["source.sandbox.inventory.skus"]
+                node.update(attached_node=None, file_key_name="sources.inventory")
+    source = manifest["sources"]["source.sandbox.inventory.skus"]
+    source["columns"] = {"sku_id": {"name": "sku_id"}}
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest))
+
+    models = {model.name: model for model in Manifest(path).read_models()}
+
+    assert models["skus"].columns[0].fk_target_table is None
+
+
 def test_relationships_versioned_models():
     # Unique IDs of versioned models end in the version, not the model name.
     manifest = MockManifest(FIXTURES_PATH / "manifest-versioned.json")
