@@ -249,6 +249,62 @@ def test_extract_exposures_native_depends_bigquery(core: MockDbtMetabase, table:
 
 
 @pytest.mark.parametrize(
+    "table",
+    [
+        "[database].[schema].[table0]",
+        "[schema].[table0]",
+        "database.[schema].[table0]",
+    ],
+)
+def test_extract_exposures_native_depends_brackets(core: MockDbtMetabase, table: str):
+    query = f"WITH [cte] AS (SELECT 1) SELECT * FROM {table}, [cte]"
+    exposure = _Exposure(model="card", uid="", label="")
+    core._extract_exposure_card(
+        ctx=_Context(
+            model_refs={
+                "database.schema.table0": "model0",
+                "database.public.cte": "model1",
+            },
+            database_names={1: "database"},
+            table_names={},
+        ),
+        exposure=exposure,
+        card={
+            "dataset_query": {
+                "type": "native",
+                "database": 1,
+                "native": {"query": query},
+            }
+        },
+    )
+    assert exposure.depends == {"database.schema.table0"}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * FROM [table0] AS [t], [table1]",
+        "SELECT * FROM table0, table1[1]",
+    ],
+)
+def test_extract_exposures_native_depends_brackets_list(
+    core: MockDbtMetabase, query: str
+):
+    exposure = _Exposure(model="card", uid="", label="")
+    core._extract_exposure_native_query(
+        ctx=_Context(
+            model_refs={"public.table0": "model0", "public.table1": "model1"},
+            database_names={},
+            table_names={},
+        ),
+        exposure=exposure,
+        database=1,
+        native_query=query,
+    )
+    assert exposure.depends == {"public.table0", "public.table1"}
+
+
+@pytest.mark.parametrize(
     ("query", "expected"),
     [
         (
